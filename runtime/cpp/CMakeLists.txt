@@ -9,6 +9,7 @@ add_library(sumire_handwrite_core STATIC
     shw_model.cpp
     ctc_decoder.cpp
 )
+set_target_properties(sumire_handwrite_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_include_directories(sumire_handwrite_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(sumire_handwrite_core PRIVATE
