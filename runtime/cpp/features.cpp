@@ -117,12 +117,12 @@ int extract_features(
         }
     }
 
-    const int budget_pts = std::max(16, max_frames - static_cast<int>(strokes.size()) * 2);
+    const int budget_pts = std::max(16, max_frames - static_cast<int>(strokes.size()) * 3);
     const float eff_step = std::max(resample_step, total_arc / static_cast<float>(budget_pts));
 
     std::vector<std::vector<Point2D>> resampled(strokes.size());
     for (size_t s = 0; s < strokes.size(); ++s) {
-        resample_stroke(strokes[s], eff_step, 2, resampled[s]);
+        resample_stroke(strokes[s], eff_step, 3, resampled[s]);
     }
 
     out_feats.reserve(static_cast<size_t>(std::min(max_frames, 256)) * kFeatureDim);

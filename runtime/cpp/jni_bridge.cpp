@@ -11,7 +11,7 @@ extern "C" {
 
 JNIEXPORT jlong JNICALL
 Java_com_kazumaproject_markdownhelperkeyboard_handwriting_NativeHandwritingEngine_nativeCreate(
-    JNIEnv* env, jobject /*thiz*/, jbyteArray shwBytes) {
+    JNIEnv* env, jobject /*thiz*/, jbyteArray shwBytes, jbyteArray shlmBytes) {
     if (!shwBytes) return 0;
     auto* engine = new HandwriteEngine();
     jbyte* ptr = env->GetByteArrayElements(shwBytes, nullptr);
@@ -19,6 +19,13 @@ Java_com_kazumaproject_markdownhelperkeyboard_handwriting_NativeHandwritingEngin
     bool ok = engine->load_model_from_memory(
         reinterpret_cast<const uint8_t*>(ptr), static_cast<size_t>(len));
     env->ReleaseByteArrayElements(shwBytes, ptr, JNI_ABORT);
+    if (ok && shlmBytes) {
+        jbyte* lmPtr = env->GetByteArrayElements(shlmBytes, nullptr);
+        jsize lmLen = env->GetArrayLength(shlmBytes);
+        engine->load_lm_from_memory(
+            reinterpret_cast<const uint8_t*>(lmPtr), static_cast<size_t>(lmLen));
+        env->ReleaseByteArrayElements(shlmBytes, lmPtr, JNI_ABORT);
+    }
     if (!ok) {
         delete engine;
         return 0;

@@ -346,6 +346,7 @@ def run_font_alignment(
     font_manifest_path: Path,
     output_dir: Path,
     font_ids: list[str] | None = None,
+    exclude_font_ids: list[str] | None = None,
     chars_subset: list[str] | None = None,
     batch_size: int = 128,
     steps: int = 75,
@@ -358,6 +359,9 @@ def run_font_alignment(
     manifest = json.loads(font_manifest_path.read_text(encoding="utf-8"))["fonts"]
     if font_ids:
         manifest = [f for f in manifest if f["id"] in set(font_ids)]
+    if exclude_font_ids:
+        excl = set(exclude_font_ids)
+        manifest = [f for f in manifest if f["id"] not in excl]
 
     target_chars = chars_subset if chars_subset is not None else list(base_data.keys())
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -367,6 +371,16 @@ def run_font_alignment(
         fid = finfo["id"]
         fpath = Path(finfo["file"])
         if not fpath.is_file():
+            continue
+        out_file = output_dir / f"aligned_{fid}.json"
+        if out_file.is_file() and out_file.stat().st_size > 10_000:
+            prev = json.loads(out_file.read_text(encoding="utf-8"))
+            summary[fid] = {
+                "accepted": prev.get("accepted", 0),
+                "attempted": prev.get("attempted", 0),
+                "mean_iou": prev.get("mean_iou", 0.0),
+            }
+            print(f"[Skip cached] {fid:18s}: {summary[fid]['accepted']}/{summary[fid]['attempted']}")
             continue
         cmap = read_ttf_cmap(fpath)
         font = ImageFont.truetype(str(fpath), size=48)
@@ -445,6 +459,7 @@ if __name__ == "__main__":
     parser.add_argument("--fonts", type=Path, default=Path("data/fonts/font_manifest.json"))
     parser.add_argument("--out-dir", type=Path, default=Path("data/processed/aligned_fonts"))
     parser.add_argument("--font-ids", nargs="*", default=None)
+    parser.add_argument("--exclude-font-ids", nargs="*", default=None)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--steps", type=int, default=75)
     parser.add_argument("--min-iou", type=float, default=0.28)
@@ -456,6 +471,7 @@ if __name__ == "__main__":
         font_manifest_path=args.fonts,
         output_dir=args.out_dir,
         font_ids=args.font_ids,
+        exclude_font_ids=args.exclude_font_ids,
         batch_size=args.batch_size,
         steps=args.steps,
         min_iou=args.min_iou,

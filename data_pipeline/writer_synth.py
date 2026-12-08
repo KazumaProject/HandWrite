@@ -103,13 +103,19 @@ class StrokePrototypeBank:
             slant=rng.uniform(-0.18, 0.22) * boost,
             aspect_x=rng.uniform(0.80, 1.22),
             rot_rad=math.radians(rng.uniform(-7.5, 7.5) * boost),
-            cursiveness=rng.uniform(0.0, 0.30) * boost if rng.random() < 0.65 else 0.0,
+            cursiveness=rng.uniform(0.0, 0.28) * boost if rng.random() < 0.60 else 0.0,
             smooth_sigma=rng.uniform(0.0, 1.25) * boost,
             overshoot=rng.uniform(-0.035, 0.055),
             stroke_jitter=rng.uniform(0.008, 0.030) * boost,
             elastic_amp=rng.uniform(0.005, 0.038) * boost,
-            swap_prob=rng.uniform(0.0, 0.18) * boost if rng.random() < 0.55 else 0.0,
-            reverse_prob=rng.uniform(0.0, 0.10) * boost if rng.random() < 0.45 else 0.0,
+            swap_prob=(
+                rng.uniform(0.18, 0.45) if hard_mode
+                else (rng.uniform(0.0, 0.22) if rng.random() < 0.60 else 0.0)
+            ),
+            reverse_prob=(
+                rng.uniform(0.08, 0.22) if hard_mode
+                else (rng.uniform(0.0, 0.12) if rng.random() < 0.45 else 0.0)
+            ),
             drop_minor_prob=rng.uniform(0.0, 0.05) * boost if rng.random() < 0.30 else 0.0,
         )
 
@@ -202,9 +208,11 @@ def synthesize_char_strokes(
         return []
 
     # 1. Optional stroke-order & direction augmentation (builds stroke-order invariance)
+    is_kana = (0x3040 <= ord(ch) <= 0x30FF)
     if allow_order_aug and len(strokes) >= 2:
-        # Occasional minor stroke drop on complex kanji (>= 8 strokes)
-        if len(strokes) >= 8 and profile.drop_minor_prob > 0.0:
+        # Occasional minor stroke drop ONLY on complex non-kana kanji (>= 8 strokes).
+        # Never drop dakuten / handakuten strokes on kana!
+        if not is_kana and len(strokes) >= 8 and profile.drop_minor_prob > 0.0:
             kept: list[np.ndarray] = []
             for st in strokes:
                 arc = float(np.linalg.norm(np.diff(st, axis=0), axis=1).sum())
@@ -214,7 +222,7 @@ def synthesize_char_strokes(
             if kept:
                 strokes = kept
 
-        # Adjacent stroke swaps (and occasional non-adjacent swap for radical reordering)
+        # Adjacent stroke swaps + occasional block/non-adjacent swaps (teaches radical reordering)
         i = 0
         while i + 1 < len(strokes):
             if rng.random() < profile.swap_prob:
@@ -222,9 +230,13 @@ def synthesize_char_strokes(
                 i += 2
             else:
                 i += 1
-        if len(strokes) >= 4 and rng.random() < profile.swap_prob * 0.35:
+        if len(strokes) >= 4 and rng.random() < profile.swap_prob * 0.55:
             a, b = rng.sample(range(len(strokes)), 2)
             strokes[a], strokes[b] = strokes[b], strokes[a]
+        if len(strokes) >= 6 and rng.random() < profile.swap_prob * 0.35:
+            # Swap two halves (e.g., writing right radical before left radical)
+            split = rng.randint(2, len(strokes) - 2)
+            strokes = strokes[split:] + strokes[:split]
 
     # Reverse drawing direction on individual strokes occasionally
     if allow_order_aug and profile.reverse_prob > 0.0:

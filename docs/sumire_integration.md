@@ -61,8 +61,11 @@ class NativeHandwritingEngine(private val appContext: Context) {
         if (handle != 0L) return true
         synchronized(lock) {
             if (handle != 0L) return true
-            val bytes = appContext.assets.open(ASSET_PATH).use { it.readBytes() }
-            handle = nativeCreate(bytes)
+            val shwBytes = appContext.assets.open(ASSET_SHW_PATH).use { it.readBytes() }
+            val shlmBytes = runCatching {
+                appContext.assets.open(ASSET_SHLM_PATH).use { it.readBytes() }
+            }.getOrNull()
+            handle = nativeCreate(shwBytes, shlmBytes)
             return handle != 0L
         }
     }
@@ -97,12 +100,13 @@ class NativeHandwritingEngine(private val appContext: Context) {
         }
     }
 
-    private external fun nativeCreate(shwBytes: ByteArray): Long
+    private external fun nativeCreate(shwBytes: ByteArray, shlmBytes: ByteArray?): Long
     private external fun nativeDestroy(handle: Long)
     private external fun nativeRecognize(handle: Long, packedPoints: FloatArray, topK: Int): Array<String>
 
     companion object {
-        private const val ASSET_PATH = "handwriting/sumire_handwrite_v1.shw"
+        private const val ASSET_SHW_PATH = "handwriting/sumire_handwrite_v1.shw"
+        private const val ASSET_SHLM_PATH = "handwriting/sumire_handwrite_v1.shlm"
         init { System.loadLibrary("sumire_handwrite") }
     }
 }

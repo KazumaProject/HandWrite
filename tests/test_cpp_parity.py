@@ -14,6 +14,7 @@ import torch
 
 from data_pipeline.sequence_composer import SequenceComposer
 from data_pipeline.writer_synth import StrokePrototypeBank
+from training.build_shlm import SHLM_MAGIC, build_shlm
 from training.export_shw import export_checkpoint_to_shw
 from training.features import FEATURE_DIM, extract_features
 from training.model import ModelConfig, SumireHandwriteNet
@@ -121,6 +122,26 @@ class TestCppParity(unittest.TestCase):
                     print(f"    feat_max_diff={feat_max_diff:.2e}  lp_mean_diff={mean_diff:.4f}  lp_max_diff={max_diff:.4f}  cos={cos:.6f}")
                     self.assertLess(mean_diff, 0.04, f"LogProb mean diff too high: {mean_diff}")
                     self.assertGreater(cos, 0.999, f"Cosine similarity too low: {cos}")
+
+    def test_shlm_build_and_ctypes_load(self) -> None:
+        from runtime.web_demo.server import NativeHandwriteBridge
+
+        shw_smoke = Path("outputs/smoke_mps.shw")
+        if not shw_smoke.is_file():
+            self.skipTest("outputs/smoke_mps.shw not found")
+        vocab = load_vocab()
+        with tempfile.TemporaryDirectory() as tmp:
+            shlm_p = Path(tmp) / "test.shlm"
+            info = build_shlm(vocab, shlm_p)
+            self.assertTrue(shlm_p.read_bytes().startswith(SHLM_MAGIC))
+            self.assertGreater(info["num_bigrams"], 500)
+            bridge = NativeHandwriteBridge(shw_smoke, shlm_path=shlm_p)
+            try:
+                self.assertTrue(bridge.shlm_loaded)
+                cands, _ = bridge.recognize([[[0.2, 0.2], [0.8, 0.2]]], top_k=5)
+                self.assertGreaterEqual(len(cands), 1)
+            finally:
+                bridge.close()
 
 
 if __name__ == "__main__":

@@ -28,6 +28,8 @@ struct BeamConfig {
     int top_chars_per_frame = 8;
     float blank_skip_threshold = -0.005f;
     float blank_gate_threshold = 0.995f;
+    float lm_weight = 0.22f;          // Applied to 2nd+ char bigram transitions
+    float first_char_lm_scale = 0.05f; // Nearly zero on 1st char to never suppress rare single kanji
 };
 
 // Bit-for-bit equivalent of training/features.py::extract_features.
@@ -72,13 +74,31 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+class ShlmLanguageModel {
+public:
+    ShlmLanguageModel();
+    ~ShlmLanguageModel();
+
+    bool load_from_file(const std::string& path);
+    bool load_from_memory(const uint8_t* data, size_t size);
+    bool is_loaded() const;
+
+    // Score P(curr_id | prev_id). prev_id == 0 denotes BOS.
+    float score_bigram(uint16_t prev_id, uint16_t curr_id) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
 std::vector<HandwriteCandidate> decode_ctc_prefix_beam(
     const float* log_probs,
     int num_frames,
     int num_classes,
     const std::vector<std::string>& vocab,
     const BeamConfig& cfg,
-    int top_k = 10);
+    int top_k = 10,
+    const ShlmLanguageModel* lm = nullptr);
 
 class HandwriteEngine {
 public:
@@ -87,6 +107,8 @@ public:
 
     bool load_model_from_file(const std::string& shw_path);
     bool load_model_from_memory(const uint8_t* data, size_t size);
+    bool load_lm_from_file(const std::string& shlm_path);
+    bool load_lm_from_memory(const uint8_t* data, size_t size);
     bool is_loaded() const;
 
     void set_beam_config(const BeamConfig& cfg);
@@ -99,6 +121,7 @@ public:
 
 private:
     ShwModel model_;
+    ShlmLanguageModel lm_;
     BeamConfig beam_cfg_;
 };
 

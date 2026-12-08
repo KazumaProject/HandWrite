@@ -30,11 +30,13 @@ def _find_shared_lib() -> Path:
 
 
 class NativeHandwriteBridge:
-    def __init__(self, shw_path: Path) -> None:
+    def __init__(self, shw_path: Path, shlm_path: Path | None = None) -> None:
         lib_path = _find_shared_lib()
         self.lib = ctypes.CDLL(str(lib_path))
         self.lib.shw_engine_create.argtypes = [ctypes.c_char_p]
         self.lib.shw_engine_create.restype = ctypes.c_void_p
+        self.lib.shw_engine_load_lm.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        self.lib.shw_engine_load_lm.restype = ctypes.c_int
         self.lib.shw_engine_destroy.argtypes = [ctypes.c_void_p]
         self.lib.shw_engine_destroy.restype = None
         self.lib.shw_engine_recognize.argtypes = [
@@ -51,6 +53,11 @@ class NativeHandwriteBridge:
         if not self.handle:
             raise RuntimeError(f"Failed to load SHW1 model: {shw_path}")
         self.shw_path = shw_path
+        self.shlm_loaded = False
+        if shlm_path is not None and shlm_path.is_file():
+            self.shlm_loaded = bool(
+                self.lib.shw_engine_load_lm(self.handle, str(shlm_path).encode("utf-8"))
+            )
 
     def recognize(self, strokes: list[list[list[float]]], top_k: int = 8) -> tuple[list[dict], float]:
         packed: list[float] = []
@@ -84,8 +91,8 @@ class NativeHandwriteBridge:
             self.handle = None
 
 
-def serve(shw_path: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
-    bridge = NativeHandwriteBridge(shw_path)
+def serve(shw_path: Path, shlm_path: Path | None = None, host: str = "127.0.0.1", port: int = 8765) -> None:
+    bridge = NativeHandwriteBridge(shw_path, shlm_path=shlm_path)
     index_html = (DEMO_DIR / "index.html").read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
@@ -130,7 +137,8 @@ def serve(shw_path: Path, host: str = "127.0.0.1", port: int = 8765) -> None:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description="Run Sumire HandWrite local Web demo")
     p.add_argument("--shw", type=Path, default=Path("outputs/smoke_mps.shw"))
+    p.add_argument("--shlm", type=Path, default=None)
     p.add_argument("--host", type=str, default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     args = p.parse_args()
-    serve(args.shw, args.host, args.port)
+    serve(args.shw, shlm_path=args.shlm, host=args.host, port=args.port)

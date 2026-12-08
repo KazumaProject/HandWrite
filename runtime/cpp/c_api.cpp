@@ -25,6 +25,12 @@ SHW_API void* shw_engine_create(const char* shw_path) {
     return engine;
 }
 
+SHW_API int shw_engine_load_lm(void* handle, const char* shlm_path) {
+    auto* engine = reinterpret_cast<HandwriteEngine*>(handle);
+    if (!engine || !shlm_path) return 0;
+    return engine->load_lm_from_file(shlm_path) ? 1 : 0;
+}
+
 SHW_API void shw_engine_destroy(void* handle) {
     delete reinterpret_cast<HandwriteEngine*>(handle);
 }

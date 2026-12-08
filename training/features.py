@@ -31,7 +31,7 @@ JUMP_CLAMP = 3.0
 MIN_Y_SPAN = 0.28
 
 
-def _resample_stroke(pts: np.ndarray, step: float, min_pts: int = 2) -> np.ndarray:
+def _resample_stroke(pts: np.ndarray, step: float, min_pts: int = 3) -> np.ndarray:
     if len(pts) <= 1:
         return np.repeat(pts[:1], min_pts, axis=0).astype(np.float32)
     diffs = np.diff(pts, axis=0)
@@ -81,10 +81,10 @@ def extract_features(
         norm_strokes.append(ns)
 
     # Adapt step slightly if very long multi-character sequence would exceed max_frames
-    budget_pts = max(16, max_frames - len(norm_strokes) * 2)
+    budget_pts = max(16, max_frames - len(norm_strokes) * 3)
     eff_step = max(resample_step, total_arc / float(budget_pts))
 
-    resampled = [_resample_stroke(ns, step=eff_step, min_pts=2) for ns in norm_strokes]
+    resampled = [_resample_stroke(ns, step=eff_step, min_pts=3) for ns in norm_strokes]
 
     # 2. Build flat frame sequence with explicit pen-up jump tokens between strokes
     rows: list[list[float]] = []

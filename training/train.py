@@ -62,11 +62,23 @@ class OnlineHandwritingDataset(Dataset):
         item_seed = self.seed + self.epoch * 1_000_003 + idx * 97
         rng = random.Random(item_seed)
         np_rng = np.random.default_rng(item_seed)
+        # Optional curriculum: during warmup epochs, emphasize single & short sequences so
+        # all 3,355 character prototypes lock in rapidly before full 7-char CTC alignment.
+        mode_override = self.fixed_mode
+        use_hard = self.hard_mode
+        warmup = getattr(self, "curriculum_warmup_epochs", 0)
+        hard_ratio = getattr(self, "hard_mode_ratio", 0.0)
+        if mode_override is None and warmup > 0 and self.epoch <= warmup:
+            u = rng.random()
+            mode_override = "single" if u < 0.60 else ("horizontal" if u < 0.85 else "overlap")
+        elif not use_hard and hard_ratio > 0.0 and rng.random() < hard_ratio:
+            use_hard = True
+
         sample = self.composer.sample(
             rng=rng,
             np_rng=np_rng,
-            mode=self.fixed_mode,
-            hard_mode=self.hard_mode,
+            mode=mode_override,
+            hard_mode=use_hard,
             allow_order_aug=self.allow_order_aug,
         )
         feats = extract_features(sample.strokes)
@@ -234,6 +246,8 @@ def train(args: argparse.Namespace) -> None:
         samples_per_epoch=args.samples_per_epoch,
         seed=args.seed,
     )
+    train_ds.curriculum_warmup_epochs = args.warmup_epochs
+    train_ds.hard_mode_ratio = args.hard_ratio
     loader = DataLoader(
         train_ds,
         batch_size=args.batch_size,
@@ -260,8 +274,31 @@ def train(args: argparse.Namespace) -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     best_cer = 1e9
+    start_epoch = 1
 
-    for epoch in range(1, args.epochs + 1):
+    # Colab-resilient auto-resume from latest.pt (or explicit checkpoint path)
+    resume_path: Path | None = None
+    if args.resume == "auto":
+        cand = out_dir / "latest.pt"
+        if cand.is_file():
+            resume_path = cand
+    elif args.resume:
+        cand = Path(args.resume)
+        if cand.is_file():
+            resume_path = cand
+
+    if resume_path is not None:
+        ckpt_prev = torch.load(resume_path, map_location=device, weights_only=False)
+        model.load_state_dict(ckpt_prev["model"])
+        if "optimizer" in ckpt_prev:
+            opt.load_state_dict(ckpt_prev["optimizer"])
+        if "scheduler" in ckpt_prev:
+            sched.load_state_dict(ckpt_prev["scheduler"])
+        start_epoch = int(ckpt_prev.get("epoch", 0)) + 1
+        best_cer = float(ckpt_prev.get("best_mean_cer", best_cer))
+        print(f"Resumed from {resume_path} -> starting at epoch {start_epoch}/{args.epochs} (best_cer={best_cer:.4f})")
+
+    for epoch in range(start_epoch, args.epochs + 1):
         train_ds.set_epoch(epoch)
         model.train()
         t0 = time.time()
@@ -320,17 +357,21 @@ def train(args: argparse.Namespace) -> None:
             f"gate_skip={eval_stats['horizontal']['blank_gate_skip_ratio']:.2f}"
         )
 
-        ckpt = {
+        slim_ckpt = {
             "epoch": epoch,
             "config": asdict(cfg),
             "vocab_version": vocab.version,
             "model": model.state_dict(),
             "eval": eval_stats,
+            "best_mean_cer": min(best_cer, mean_cer),
         }
-        torch.save(ckpt, out_dir / "latest.pt")
+        full_ckpt = dict(slim_ckpt)
+        full_ckpt["optimizer"] = opt.state_dict()
+        full_ckpt["scheduler"] = sched.state_dict()
+        torch.save(full_ckpt, out_dir / "latest.pt")
         if mean_cer < best_cer:
             best_cer = mean_cer
-            torch.save(ckpt, out_dir / "best.pt")
+            torch.save(slim_ckpt, out_dir / "best.pt")
 
     (out_dir / "train_summary.json").write_text(
         json.dumps({"config": asdict(cfg), "best_mean_cer": best_cer}, indent=2) + "\n",
@@ -351,6 +392,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--global-layers", type=int, default=2)
     p.add_argument("--dropout", type=float, default=0.10)
     p.add_argument("--epochs", type=int, default=30)
+    p.add_argument("--warmup-epochs", type=int, default=4)
+    p.add_argument("--hard-ratio", type=float, default=0.25)
+    p.add_argument("--resume", type=str, default="auto", help="'auto', checkpoint path, or '' to disable")
     p.add_argument("--samples-per-epoch", type=int, default=60_000)
     p.add_argument("--eval-samples", type=int, default=120)
     p.add_argument("--batch-size", type=int, default=64)
