@@ -1,0 +1,84 @@
+# Permissively licensed Japanese fonts (SIL OFL 1.1) from official google/fonts repository.
+# Used by Pillar 1 (StrokeAligner) and Pillar 2 (2D Multi-Font Visual Teacher) to extract
+# authentic multi-writer Japanese handwriting styles without any single-person bias.
+version: 1
+base_url: "https://raw.githubusercontent.com/google/fonts/main/ofl"
+fonts:
+  # Authentic human pen / marker / ballpoint / textbook handwriting styles
+  - id: klee_one
+    style: pen_textbook
+    license: OFL-1.1
+    path: "kleeone/KleeOne-Regular.ttf"
+  - id: yomogi
+    style: pen_casual
+    license: OFL-1.1
+    path: "yomogi/Yomogi-Regular.ttf"
+  - id: zen_kurenaido
+    style: ballpoint_casual
+    license: OFL-1.1
+    path: "zenkurenaido/ZenKurenaido-Regular.ttf"
+  - id: yusei_magic
+    style: marker_casual
+    license: OFL-1.1
+    path: "yuseimagic/YuseiMagic-Regular.ttf"
+  - id: hachi_maru_pop
+    style: rounded_handwriting
+    license: OFL-1.1
+    path: "hachimarupop/HachiMaruPop-Regular.ttf"
+  - id: yuji_syuku
+    style: brush_neat
+    license: OFL-1.1
+    path: "yujisyuku/YujiSyuku-Regular.ttf"
+  - id: yuji_mai
+    style: brush_flowing
+    license: OFL-1.1
+    path: "yujimai/YujiMai-Regular.ttf"
+  - id: yuji_boku
+    style: brush_bold
+    license: OFL-1.1
+    path: "yujiboku/YujiBoku-Regular.ttf"
+  - id: mochiy_pop_one
+    style: pop_handwriting
+    license: OFL-1.1
+    path: "mochiypopone/MochiyPopOne-Regular.ttf"
+  - id: potta_one
+    style: brush_pop
+    license: OFL-1.1
+    path: "pottaone/PottaOne-Regular.ttf"
+  # Soft rounded / brush-influenced / clean reference styles
+  - id: kiwi_maru
+    style: soft_rounded
+    license: OFL-1.1
+    path: "kiwimaru/KiwiMaru-Regular.ttf"
+  - id: kaisei_harunoumi
+    style: soft_mincho
+    license: OFL-1.1
+    path: "kaiseiharunoumi/KaiseiHarunoUmi-Regular.ttf"
+  - id: kaisei_opti
+    style: rounded_mincho
+    license: OFL-1.1
+    path: "kaiseiopti/KaiseiOpti-Regular.ttf"
+  - id: kaisei_decol
+    style: expressive_mincho
+    license: OFL-1.1
+    path: "kaiseidecol/KaiseiDecol-Regular.ttf"
+  - id: hina_mincho
+    style: retro_mincho
+    license: OFL-1.1
+    path: "hinamincho/HinaMincho-Regular.ttf"
+  - id: shippori_mincho
+    style: classic_mincho
+    license: OFL-1.1
+    path: "shipporimincho/ShipporiMincho-Regular.ttf"
+  - id: zen_maru_gothic
+    style: rounded_gothic
+    license: OFL-1.1
+    path: "zenmarugothic/ZenMaruGothic-Regular.ttf"
+  - id: biz_udp_gothic
+    style: ud_gothic
+    license: OFL-1.1
+    path: "bizudpgothic/BIZUDPGothic-Regular.ttf"
+  - id: sawarabi_gothic
+    style: clean_gothic
+    license: OFL-1.1
+    path: "sawarabigothic/SawarabiGothic-Regular.ttf"

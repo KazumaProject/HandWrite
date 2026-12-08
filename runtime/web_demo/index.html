@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Sumire HandWrite — Live C++17 NEON Demo</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f8fafc; --card: #ffffff; --border: #cbd5e1; --text: #0f172a; --muted: #64748b; --accent: #2563eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f1f5f9; --muted: #94a3b8; --accent: #60a5fa; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 20px; }
+  .wrap { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 12px; }
+  h1 { margin: 0; font-size: 18px; display: flex; justify-content: space-between; align-items: center; }
+  .badge { font-size: 12px; font-weight: 600; color: var(--accent); background: rgba(37,99,235,0.12); padding: 4px 10px; border-radius: 999px; }
+  textarea { width: 100%; min-height: 76px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 20px; resize: vertical; }
+  .cand-bar { display: flex; gap: 8px; overflow-x: auto; min-height: 46px; align-items: center; padding: 4px 2px; }
+  .cand-btn { flex: 0 0 auto; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 18px; cursor: pointer; }
+  .cand-btn:first-child { border-color: var(--accent); font-weight: 700; }
+  .cand-btn:hover { background: rgba(37,99,235,0.10); }
+  .canvas-box { position: relative; border: 2px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; touch-action: none; }
+  canvas { display: block; width: 100%; height: 240px; cursor: crosshair; }
+  .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; font-size: 14px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.ctrl { flex: 1; min-width: 84px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; }
+  button.ctrl:hover { border-color: var(--accent); }
+  .meta { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>
+    <span>Sumire HandWrite Demo</span>
+    <span class="badge" id="latency">Ready · C++17 NEON</span>
+  </h1>
+  <textarea id="output" placeholder="ここに確定した文字が入ります（単文字・横書き連続・重ね書きすべて対応）"></textarea>
+  <div class="cand-bar" id="candidates"><span class="meta">1画書き終えるごとにリアルタイムで候補を更新します</span></div>
+  <div class="canvas-box">
+    <canvas id="pad"></canvas>
+    <div class="hint" id="hint">ここに手書きしてください（1文字 / 横に続けて書く / 重ね書き）</div>
+  </div>
+  <div class="controls">
+    <button class="ctrl" id="btnUndo">1画戻す</button>
+    <button class="ctrl" id="btnClear">クリア</button>
+    <button class="ctrl" id="btnSpace">スペース</button>
+    <button class="ctrl" id="btnBack">1文字削除</button>
+  </div>
+  <div class="meta" id="stats">Strokes: 0</div>
+</div>
+<script>
+const canvas = document.getElementById('pad');
+const ctx = canvas.getContext('2d');
+const candBar = document.getElementById('candidates');
+const outputEl = document.getElementById('output');
+const latencyEl = document.getElementById('latency');
+const statsEl = document.getElementById('stats');
+const hintEl = document.getElementById('hint');
+
+let strokes = [];
+let activeStroke = null;
+let drawing = false;
+let reqSeq = 0;
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  redraw();
+}
+
+function redraw() {
+  const rect = canvas.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  ctx.strokeStyle = dark ? '#f1f5f9' : '#0f172a';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const h = Math.max(1, rect.height);
+  const all = activeStroke ? [...strokes, activeStroke] : strokes;
+  for (const st of all) {
+    if (st.length < 1) continue;
+    ctx.beginPath();
+    ctx.moveTo(st[0][0] * h, st[0][1] * h);
+    for (let i = 1; i < st.length; i++) ctx.lineTo(st[i][0] * h, st[i][1] * h);
+    ctx.stroke();
+  }
+  hintEl.style.display = all.length === 0 ? 'flex' : 'none';
+  statsEl.textContent = `Strokes: ${strokes.length}`;
+}
+
+function normPoint(e) {
+  const rect = canvas.getBoundingClientRect();
+  const h = Math.max(1, rect.height);
+  // Matches Sumire HandwritingCanvasView: normalize both x and y by canvas height!
+  return [(e.clientX - rect.left) / h, (e.clientY - rect.top) / h];
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  drawing = true;
+  activeStroke = [normPoint(e)];
+  redraw();
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!drawing || !activeStroke) return;
+  const pt = normPoint(e);
+  const prev = activeStroke[activeStroke.length - 1];
+  if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) >= 0.004) {
+    activeStroke.push(pt);
+    redraw();
+  }
+});
+
+function finishStroke() {
+  if (!drawing || !activeStroke) return;
+  drawing = false;
+  if (activeStroke.length > 0) strokes.push(activeStroke);
+  activeStroke = null;
+  redraw();
+  recognizeLive();
+}
+canvas.addEventListener('pointerup', finishStroke);
+canvas.addEventListener('pointercancel', finishStroke);
+
+async function recognizeLive() {
+  if (strokes.length === 0) {
+    candBar.innerHTML = '<span class="meta">1画書き終えるごとにリアルタイムで候補を更新します</span>';
+    return;
+  }
+  const seq = ++reqSeq;
+  const res = await fetch('/api/recognize', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ strokes, top_k: 8 }),
+  });
+  if (seq !== reqSeq) return;
+  const data = await res.json();
+  latencyEl.textContent = `${data.latency_ms.toFixed(1)} ms · C++17 NEON`;
+  candBar.innerHTML = '';
+  if (!data.candidates || data.candidates.length === 0) {
+    candBar.innerHTML = '<span class="meta">候補なし</span>';
+    return;
+  }
+  for (const c of data.candidates) {
+    const btn = document.createElement('button');
+    btn.className = 'cand-btn';
+    btn.textContent = c.text;
+    btn.title = `score: ${c.score}`;
+    btn.onclick = () => {
+      outputEl.value += c.text;
+      strokes = [];
+      redraw();
+      recognizeLive();
+    };
+    candBar.appendChild(btn);
+  }
+}
+
+document.getElementById('btnUndo').onclick = () => { strokes.pop(); redraw(); recognizeLive(); };
+document.getElementById('btnClear').onclick = () => { strokes = []; redraw(); recognizeLive(); };
+document.getElementById('btnSpace').onclick = () => { outputEl.value += ' '; };
+document.getElementById('btnBack').onclick = () => { outputEl.value = Array.from(outputEl.value).slice(0, -1).join(''); };
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+</script>
+</body>
+</html>

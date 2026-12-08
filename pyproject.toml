@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sumire-handwrite"
+version = "0.1.0"
+description = "Apache-2.0 lightweight Gboard-style online Japanese handwriting recognition model & C++17 NEON runtime"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pillow>=10.0",
+    "pyyaml>=6.0",
+    "requests>=2.31",
+    "torch>=2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "fonttools>=4.50",
+]
+
+[tool.setuptools.packages.find]
+include = ["vocab*", "data_pipeline*", "training*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
