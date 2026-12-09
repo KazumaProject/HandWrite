@@ -19,7 +19,12 @@ This project uses clean, permissively licensed open data sources compatible with
 
 ## SIL OFL 1.1 Japanese Fonts (google/fonts)
 - Source: https://github.com/google/fonts (`ofl/`)
-- Usage: Multi-writer style extraction via differentiable stroke alignment (`data_pipeline/stroke_aligner.py`) and 2D visual teacher quality gate (`data_pipeline/teacher_2d.py`). Font binaries themselves are NOT redistributed in the model or APK.
-- Fonts listed in `data_pipeline/font_registry.yaml` (19 families: Klee One, Yomogi, Zen Kurenaido, Yusei Magic, Hachi Maru Pop, Yuji Syuku, Yuji Mai, Yuji Boku, Mochiy Pop One, Potta One, Kiwi Maru, Kaisei HarunoUmi, Kaisei Opti, Kaisei Decol, Hina Mincho, Shippori Mincho, Zen Maru Gothic, BIZ UDPGothic, Sawarabi Gothic).
+- Usage: Direct 2D rendering for V3 visual CRNN training (`data_pipeline/dataset_v3.py`), multi-writer stroke alignment (`data_pipeline/stroke_aligner.py`), and 2D visual teacher (`data_pipeline/teacher_2d.py`). Font binaries themselves are NOT redistributed in the model or APK.
+- Fonts listed in `data_pipeline/font_registry.yaml` (44 families under SIL OFL 1.1).
 - License: SIL Open Font License 1.1 (OFL-1.1).
+
+## Google Mozc Open-Source Dictionary (`dictionary_oss`)
+- Source: https://github.com/google/mozc (`src/data/dictionary_oss/`)
+- Usage: Statistical Japanese character bigram extraction for `SHLM` v2 (`training/build_shlm_v2.py`) and modern Japanese word list for multi-character synthetic training. Only quantized statistical character transition probabilities (`.shlm`) are distributed.
+- License: BSD 3-Clause License (Copyright Google Inc.).
 
