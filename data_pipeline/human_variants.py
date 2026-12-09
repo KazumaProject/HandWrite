@@ -103,6 +103,24 @@ def build_human_variants() -> dict[str, list[list[np.ndarray]]]:
             _cubic((0.62, 0.32), (0.90, 0.38), (0.84, 0.80), (0.48, 0.86)),
         ),
     ])
+    # Variant 4: wide natural arch whose right leg ends straight downward (very common in real writing!)
+    add("め", [
+        _quad((0.22, 0.14), (0.34, 0.50), (0.52, 0.84)),
+        _chain(
+            _quad((0.64, 0.14), (0.48, 0.54), (0.18, 0.82)),
+            _cubic((0.18, 0.82), (0.06, 0.72), (0.18, 0.32), (0.54, 0.28)),
+            _cubic((0.54, 0.28), (0.86, 0.30), (0.94, 0.58), (0.92, 0.78)),
+        ),
+    ])
+    # Variant 5: broad rounded dome ending down-right without curling inward
+    add("め", [
+        _quad((0.26, 0.16), (0.36, 0.50), (0.48, 0.82)),
+        _chain(
+            _quad((0.66, 0.18), (0.46, 0.58), (0.16, 0.80)),
+            _cubic((0.16, 0.80), (0.08, 0.58), (0.24, 0.28), (0.56, 0.28)),
+            _cubic((0.56, 0.28), (0.84, 0.32), (0.90, 0.62), (0.84, 0.84)),
+        ),
+    ])
 
     # --- ぬ: distinct closed bottom-right loop (small tight loop to big clear loop) ---
     # Variant 1: medium crisp loop

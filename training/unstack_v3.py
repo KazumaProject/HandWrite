@@ -35,12 +35,17 @@ def _group_y_bounds(strokes: Sequence[np.ndarray]) -> tuple[float, float]:
     return float(ys.min()), float(ys.max())
 
 
-def _iou_x(a: Sequence[np.ndarray], b: Sequence[np.ndarray]) -> float:
-    a0, a1 = _group_x_bounds(a)
-    b0, b1 = _group_x_bounds(b)
-    inter = max(0.0, min(a1, b1) - max(a0, b0))
-    union = max(1e-6, max(a1, b1) - min(a0, b0))
-    return inter / union
+def _iou_2d(a: Sequence[np.ndarray], b: Sequence[np.ndarray]) -> float:
+    ax0, ax1 = _group_x_bounds(a)
+    ay0, ay1 = _group_y_bounds(a)
+    bx0, bx1 = _group_x_bounds(b)
+    by0, by1 = _group_y_bounds(b)
+    ix = max(0.0, min(ax1, bx1) - max(ax0, bx0))
+    iy = max(0.0, min(ay1, by1) - max(ay0, by0))
+    inter = ix * iy
+    area_a = max(1e-6, (ax1 - ax0) * (ay1 - ay0))
+    area_b = max(1e-6, (bx1 - bx0) * (by1 - by0))
+    return inter / max(1e-6, area_a + area_b - inter)
 
 
 def virtual_unstack_groups(groups: Sequence[Sequence[np.ndarray]], gap_ratio: float = 0.35) -> list[np.ndarray]:
@@ -145,10 +150,23 @@ class V3HandwriteRecognizer:
         unsplit_prob = math.exp(max(-30.0, unsplit_avg_lp))
 
         # Identify candidate stacked boundaries k in 1..M-1
+        # CRITICAL: Require BOTH substantial 2D overlap (not just 1D x-overlap!) AND
+        # non-trivial bounding boxes on both sides so thinking pauses mid-kanji (e.g. '飛') NEVER split!
         scored_splits: list[tuple[float, int, float]] = []  # (priority, k, penalty)
         for k in range(1, len(clean)):
-            iou = _iou_x(clean[:k], clean[k:])
-            if iou < 0.45:
+            g1, g2 = clean[:k], clean[k:]
+            iou2 = _iou_2d(g1, g2)
+            if iou2 < 0.35:
+                continue
+
+            # Both prefix and suffix must look like full characters (not 1-2 small radical dots)
+            g1x0, g1x1 = _group_x_bounds(g1)
+            g1y0, g1y1 = _group_y_bounds(g1)
+            g2x0, g2x1 = _group_x_bounds(g2)
+            g2y0, g2y1 = _group_y_bounds(g2)
+            if max(g1x1 - g1x0, g1y1 - g1y0) < 0.45 * max(span_x, span_y):
+                continue
+            if max(g2x1 - g2x0, g2y1 - g2y0) < 0.45 * max(span_x, span_y):
                 continue
 
             dt_ms = 0.0
@@ -162,12 +180,13 @@ class V3HandwriteRecognizer:
                 or (float(p_next_start[1] - p_prev_end[1]) < -0.32 * span_y)
             )
 
-            cond_time = (dt_ms >= 500.0) and (iou >= 0.45)
-            cond_visual = (unsplit_prob < 0.48) and (len(clean) >= 4) and (iou >= 0.50) and jump_back
+            # Even with a long pause, require unsplit confidence to be somewhat uncertain (< 0.72)
+            cond_time = (dt_ms >= 600.0) and (iou2 >= 0.40) and (unsplit_prob < 0.72)
+            cond_visual = (unsplit_prob < 0.40) and (len(clean) >= 4) and (iou2 >= 0.42) and jump_back
             if cond_time or cond_visual:
                 balance = 1.0 - abs(k / len(clean) - 0.5)
-                prio = (2.0 if cond_time else 0.0) + iou + 0.5 * balance + min(dt_ms / 1000.0, 2.0)
-                penalty = 0.08 if cond_time else 0.25
+                prio = (2.0 if cond_time else 0.0) + iou2 + 0.5 * balance + min(dt_ms / 1500.0, 1.5)
+                penalty = 0.12 if cond_time else 0.28
                 scored_splits.append((prio, k, penalty))
 
         if not scored_splits:

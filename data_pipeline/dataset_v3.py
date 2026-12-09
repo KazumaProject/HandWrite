@@ -135,8 +135,19 @@ def _morph_max_3x3(img: np.ndarray) -> np.ndarray:
     return out
 
 
+def _sharpen_ink(img: np.ndarray) -> np.ndarray:
+    """Restore crisp anti-aliased stroke edges after bilinear warp/resize (eliminates font blur)."""
+    pos = img[img > 0.10]
+    if len(pos) > 0:
+        peak = float(np.percentile(pos, 92))
+        if peak > 0.15:
+            img = img / max(peak, 0.30)
+    # Soft crisp threshold: eliminates blurry 0.05..0.16 halo while keeping 1px anti-aliasing
+    return np.clip((img - 0.12) / 0.76, 0.0, 1.0)
+
+
 def _normalize_font_stroke_width(img: np.ndarray, rng: random.Random) -> np.ndarray:
-    """Normalize bold/thin font glyph bitmaps into natural human pen-stroke thickness."""
+    """Normalize bold/thin font glyph bitmaps into crisp human pen-stroke thickness."""
     nz = img > 0.12
     if not np.any(nz):
         return img
@@ -145,35 +156,27 @@ def _normalize_font_stroke_width(img: np.ndarray, rng: random.Random) -> np.ndar
     density = float(crop.mean())
 
     out = img
-    if density > 0.29:
+    if density > 0.25:
         eroded = _morph_min_3x3(out)
         k = rng.uniform(0.35, 0.75)
         out = out - k * (out - eroded)
-        if density > 0.39:
+        if density > 0.36:
             eroded2 = _morph_min_3x3(out)
-            out = out - rng.uniform(0.20, 0.50) * (out - eroded2)
-    elif density < 0.13:
+            out = out - rng.uniform(0.20, 0.45) * (out - eroded2)
+    elif density < 0.11:
         dilated = _morph_max_3x3(out)
-        k = rng.uniform(0.20, 0.55)
+        k = rng.uniform(0.15, 0.45)
         out = out + k * (dilated - out)
     else:
-        # Random subtle thickness jitter
         r = rng.random()
-        if r < 0.20:
+        if r < 0.30:
             eroded = _morph_min_3x3(out)
-            out = out - rng.uniform(0.15, 0.35) * (out - eroded)
-        elif r < 0.45:
+            out = out - rng.uniform(0.15, 0.45) * (out - eroded)
+        elif r < 0.50:
             dilated = _morph_max_3x3(out)
-            out = out + rng.uniform(0.12, 0.35) * (dilated - out)
+            out = out + rng.uniform(0.10, 0.30) * (dilated - out)
 
-    # Re-normalize peak stroke core intensity to 1.0 so fonts match rasterized online strokes!
-    pos = out[out > 0.12]
-    if len(pos) > 0:
-        peak = float(np.percentile(pos, 90))
-        if peak > 0.15:
-            out = out / max(peak, 0.30)
-
-    return np.clip(out, 0.0, 1.0)
+    return _sharpen_ink(out)
 
 
 def _elastic_warp_chw(
@@ -362,19 +365,21 @@ class FontStripRenderer:
             patches.append(p)
 
         # Apply per-character human geometric jitter + stroke-width normalization
+        # Wide aspect ratios (up to 1.75x) are common on laptop trackpads & wide phone boxes!
+        is_single = len(patches) == 1
         warped_patches: list[np.ndarray] = []
         for p in patches:
             g = _normalize_font_stroke_width(p, rng) if augment else p.copy()
             if augment:
-                # Per-char rotation, shear, scale
-                angle = rng.uniform(-9.0, 9.0)
+                # Per-char rotation, shear, scale (including wide human trackpad/mouse aspect!)
+                angle = rng.uniform(-10.0, 10.0)
                 shear = rng.uniform(-0.22, 0.22)
-                sx = rng.uniform(0.84, 1.18)
-                sy = rng.uniform(0.84, 1.14)
+                sx = rng.uniform(0.78, 1.75) if is_single else rng.uniform(0.80, 1.40)
+                sy = rng.uniform(0.82, 1.15)
                 dy = rng.uniform(-3.0, 3.0)
 
                 gh, gw = g.shape
-                new_w = max(8, min(64, int(round(gw * sx + 8))))
+                new_w = max(8, min(92, int(round(gw * sx + 10))))
                 im = Image.fromarray((g * 255.0).astype(np.uint8), mode="L")
                 # Center on padded canvas before affine
                 pad_im = Image.new("L", (new_w, RASTER_HEIGHT), 0)
@@ -467,21 +472,19 @@ class FontStripRenderer:
 
         if augment:
             # 2D smooth elastic deformation simulating freehand shape variation
-            if rng.random() < 0.85:
-                tensor = _elastic_warp_chw(tensor, rng, strength=rng.uniform(0.9, 2.2))
+            if rng.random() < 0.80:
+                tensor = _elastic_warp_chw(tensor, rng, strength=rng.uniform(0.8, 2.0))
+            # Crisp edge restoration so Stream A matches sharp human strokes (no triple-bilinear blur!)
+            tensor[0] = _sharpen_ink(tensor[0])
             # Occasional subtle ink skip / touch gap
-            if rng.random() < 0.20:
+            if rng.random() < 0.18:
                 n_holes = rng.randint(1, 2)
                 for _ in range(n_holes):
                     hx = rng.randint(4, max(5, canvas_w - 5))
                     hy = rng.randint(4, RASTER_HEIGHT - 5)
                     hr = rng.randint(1, 2)
                     tensor[0, hy - hr : hy + hr + 1, hx - hr : hx + hr + 1] *= rng.uniform(0.15, 0.55)
-            # Re-normalize peak so stroke intensity always matches online rasterizer [0, 1]
-            pos_f = tensor[0][tensor[0] > 0.12]
-            if len(pos_f) > 0:
-                tensor[0] = np.clip(tensor[0] / max(float(np.percentile(pos_f, 94)), 0.40), 0.0, 1.0)
-            tensor[0] = np.clip(tensor[0] * rng.uniform(0.92, 1.08), 0.0, 1.0)
+            tensor[0] = np.clip(tensor[0] * rng.uniform(0.92, 1.06), 0.0, 1.0)
 
         return tensor
 
@@ -491,19 +494,43 @@ def perturb_freehand_char(
     ch: str,
     rng: random.Random,
     severity: float = 1.0,
+    allow_wide_aspect: bool = True,
 ) -> list[np.ndarray]:
     """Apply realistic human freehand stroke physics to a [0, 1] x [0, 1] character."""
     out: list[np.ndarray] = []
 
-    # Global character-level affine
-    sx = rng.uniform(1.0 - 0.16 * severity, 1.0 + 0.16 * severity)
+    # Global character-level affine (including wide 1.3x-1.75x trackpad/mouse handwriting!)
+    if allow_wide_aspect:
+        sx = rng.uniform(0.75, 1.75)
+    else:
+        sx = rng.uniform(1.0 - 0.18 * severity, 1.0 + 0.35 * severity)
     sy = rng.uniform(1.0 - 0.16 * severity, 1.0 + 0.16 * severity)
     theta = math.radians(rng.uniform(-10.0 * severity, 10.0 * severity))
-    shear = rng.uniform(-0.20 * severity, 0.20 * severity)
+    shear = rng.uniform(-0.22 * severity, 0.22 * severity)
     ct, st_sin = math.cos(theta), math.sin(theta)
 
     # Optionally shuffle stroke order (only affects tiny overlap precedence)
     work = [np.asarray(s, dtype=np.float32).copy() for s in strokes if len(s) >= 1]
+
+    # Radical / part-level spacing jitter on multi-stroke kanji (simulates spread-out human kanji like '飛')
+    if len(work) >= 4 and rng.random() < 0.65:
+        axis = 0 if rng.random() < 0.65 else 1
+        centroids = [float(s[:, axis].mean()) for s in work]
+        split_val = float(np.median(centroids))
+        spread = rng.uniform(-0.06, 0.11) * severity
+        shift_a = rng.uniform(-0.05, 0.05) * severity
+        shift_b = rng.uniform(-0.05, 0.05) * severity
+        scale_a = rng.uniform(0.90, 1.12)
+        scale_b = rng.uniform(0.90, 1.12)
+        for s in work:
+            c_ax = float(s[:, axis].mean())
+            if c_ax <= split_val:
+                s[:, axis] = (s[:, axis] - split_val) * scale_a + split_val - spread
+                s[:, 1 - axis] += shift_a
+            else:
+                s[:, axis] = (s[:, axis] - split_val) * scale_b + split_val + spread
+                s[:, 1 - axis] += shift_b
+
     if len(work) >= 2 and rng.random() < 0.30:
         # Swap a random pair of strokes
         i = rng.randrange(len(work))
@@ -731,7 +758,9 @@ class SumireV3Dataset(Dataset):
             else:
                 base = self.base_strokes[ch]
 
-            char_strokes = perturb_freehand_char(base, ch, rng, severity=severity)
+            char_strokes = perturb_freehand_char(
+                base, ch, rng, severity=severity, allow_wide_aspect=(len(text) == 1)
+            )
             # Per-character height and baseline jitter
             h_scale = rng.uniform(0.80, 1.20) if len(text) > 1 else 1.0
             y_shift = rng.uniform(-0.12, 0.12) if len(text) > 1 else 0.0
@@ -757,7 +786,7 @@ class SumireV3Dataset(Dataset):
             for s in all_strokes:
                 s[:, 1] += slope * s[:, 0]
 
-        radius = rng.uniform(0.85, 1.75)
+        radius = rng.uniform(0.68, 1.55)
         include_dir = (self.in_channels == 3) and (rng.random() >= self.direction_dropout)
         tensor = rasterize_strokes(
             all_strokes,

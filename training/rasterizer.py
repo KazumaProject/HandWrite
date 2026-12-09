@@ -152,6 +152,21 @@ def _strokes_overlap_horizontally(s1: np.ndarray, s2: np.ndarray) -> bool:
     return (inter / union) > 0.25
 
 
+def _has_disjoint_horizontal_clusters(strokes: list[np.ndarray]) -> bool:
+    """Return True if strokes form at least 2 horizontally separated clusters (multi-char line)."""
+    intervals = sorted((float(s[:, 0].min()), float(s[:, 0].max())) for s in strokes)
+    clusters = 1
+    cur_max = intervals[0][1]
+    for x0, x1 in intervals[1:]:
+        if x0 > cur_max:
+            clusters += 1
+            cur_max = x1
+        else:
+            if x1 > cur_max:
+                cur_max = x1
+    return clusters >= 2
+
+
 def normalize_strokes_to_pixels(
     strokes: Sequence[np.ndarray],
     height: int = RASTER_HEIGHT,
@@ -181,7 +196,7 @@ def normalize_strokes_to_pixels(
     span_y = y_max - y_min
     aspect = span_x / max(span_y, 1e-4)
 
-    if detrend and aspect > 2.2 and len(clean) >= 2:
+    if detrend and aspect > 1.75 and len(clean) >= 3 and _has_disjoint_horizontal_clusters(clean):
         clean = _detrend_baseline(clean)
         all_pts = np.concatenate(clean, axis=0)
         x_min, x_max = float(all_pts[:, 0].min()), float(all_pts[:, 0].max())
