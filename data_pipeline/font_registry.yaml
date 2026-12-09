@@ -82,3 +82,104 @@ fonts:
     style: clean_gothic
     license: OFL-1.1
     path: "sawarabigothic/SawarabiGothic-Regular.ttf"
+  # Expanded V3 SIL OFL 1.1 Japanese fonts (handwriting, brush, rounded, mincho, gothic)
+  - id: klee_one_sb
+    style: pen_textbook_bold
+    license: OFL-1.1
+    path: "kleeone/KleeOne-SemiBold.ttf"
+  - id: new_tegomin
+    style: typewriter_hand
+    license: OFL-1.1
+    path: "newtegomin/NewTegomin-Regular.ttf"
+  - id: wdxl_lubrifont_jp_n
+    style: brush_casual
+    license: OFL-1.1
+    path: "wdxllubrifontjpn/WDXLLubrifontJPN-Regular.ttf"
+  - id: stick
+    style: thin_geometric
+    license: OFL-1.1
+    path: "stick/Stick-Regular.ttf"
+  - id: reggae_one
+    style: brush_display
+    license: OFL-1.1
+    path: "reggaeone/ReggaeOne-Regular.ttf"
+  - id: rocknroll_one
+    style: pop_bold
+    license: OFL-1.1
+    path: "rocknrollone/RocknRollOne-Regular.ttf"
+  - id: m_plus_rounded_1c
+    style: rounded_clean
+    license: OFL-1.1
+    path: "mplusrounded1c/MPLUSRounded1c-Regular.ttf"
+  - id: m_plus_1p
+    style: gothic_modern
+    license: OFL-1.1
+    path: "mplus1p/MPLUS1p-Regular.ttf"
+  - id: m_plus_1
+    style: gothic_clean
+    license: OFL-1.1
+    path: "mplus1/MPLUS1[wght].ttf"
+  - id: m_plus_2
+    style: gothic_soft
+    license: OFL-1.1
+    path: "mplus2/MPLUS2[wght].ttf"
+  - id: zen_old_mincho
+    style: old_mincho
+    license: OFL-1.1
+    path: "zenoldmincho/ZenOldMincho-Regular.ttf"
+  - id: zen_antique
+    style: antique_jp
+    license: OFL-1.1
+    path: "zenantique/ZenAntique-Regular.ttf"
+  - id: zen_antique_soft
+    style: antique_soft
+    license: OFL-1.1
+    path: "zenantiquesoft/ZenAntiqueSoft-Regular.ttf"
+  - id: zen_kaku_gothic_new
+    style: kaku_gothic
+    license: OFL-1.1
+    path: "zenkakugothicnew/ZenKakuGothicNew-Regular.ttf"
+  - id: zen_kaku_gothic_antique
+    style: kaku_antique
+    license: OFL-1.1
+    path: "zenkakugothicantique/ZenKakuGothicAntique-Regular.ttf"
+  - id: biz_ud_mincho
+    style: ud_mincho
+    license: OFL-1.1
+    path: "bizudmincho/BIZUDMincho-Regular.ttf"
+  - id: biz_udp_mincho
+    style: udp_mincho
+    license: OFL-1.1
+    path: "bizudpmincho/BIZUDPMincho-Regular.ttf"
+  - id: sawarabi_mincho
+    style: clean_mincho
+    license: OFL-1.1
+    path: "sawarabimincho/SawarabiMincho-Regular.ttf"
+  - id: shippori_antique
+    style: antique_sans
+    license: OFL-1.1
+    path: "shipporiantique/ShipporiAntique-Regular.ttf"
+  - id: kaisei_tokumin
+    style: tokumin_mincho
+    license: OFL-1.1
+    path: "kaiseitokumin/KaiseiTokumin-Regular.ttf"
+  - id: ibm_plex_sans_jp
+    style: ibm_plex_jp
+    license: OFL-1.1
+    path: "ibmplexsansjp/IBMPlexSansJP-Regular.ttf"
+  - id: line_seed_jp
+    style: line_seed_jp
+    license: OFL-1.1
+    path: "lineseedjp/LINESeedJP-Regular.ttf"
+  - id: murecho
+    style: modern_sans
+    license: OFL-1.1
+    path: "murecho/Murecho[wght].ttf"
+  - id: noto_sans_jp
+    style: noto_sans
+    license: OFL-1.1
+    path: "notosansjp/NotoSansJP[wght].ttf"
+  - id: noto_serif_jp
+    style: noto_serif
+    license: OFL-1.1
+    path: "notoserifjp/NotoSerifJP[wght].ttf"
