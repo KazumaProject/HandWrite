@@ -146,13 +146,20 @@ def run_real_eval_bench(rec: V3HandwriteRecognizer, eval_path: Path) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Run V3 Gate Evaluation")
+    p = argparse.ArgumentParser(description="Run V3 / V4 Gate Evaluation")
     p.add_argument("--ckpt", type=Path, required=True)
+    p.add_argument("--shlm", type=Path, default=None)
     p.add_argument("--base-strokes", type=Path, default=Path("data/processed/base_strokes_v1.json"))
     p.add_argument("--real-eval", type=Path, default=Path("data/real_eval/samples.jsonl"))
     args = p.parse_args()
 
-    rec = V3HandwriteRecognizer(args.ckpt)
+    import torch
+    ckpt_peek = torch.load(args.ckpt, map_location="cpu", weights_only=False)
+    if ckpt_peek.get("config", {}).get("arch") == "v4_dual":
+        from training.infer_v4 import V4HandwriteRecognizer
+        rec = V4HandwriteRecognizer(args.ckpt, shlm_path=args.shlm)
+    else:
+        rec = V3HandwriteRecognizer(args.ckpt)
     run_v2_regression_suite(rec, args.base_strokes)
     run_real_eval_bench(rec, args.real_eval)
 

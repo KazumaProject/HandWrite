@@ -135,6 +135,41 @@ class PyTorchV3Bridge:
         pass
 
 
+class PyTorchV4Bridge:
+    backend_label = "V4 Dual-Head 2D+CTC (PyTorch)"
+
+    def __init__(self, ckpt_path: Path, shlm_path: Path | None = None) -> None:
+        import numpy as np
+        from training.infer_v4 import V4HandwriteRecognizer
+
+        self._np = np
+        self.engine = V4HandwriteRecognizer(ckpt_path, shlm_path=shlm_path)
+        if self.engine.lm is not None:
+            self.backend_label = "V4 Dual-Head + SHLM v2"
+
+    def recognize(
+        self,
+        strokes: list[list[list[float]]],
+        stroke_times_ms: list[list[float]] | None = None,
+        top_k: int = 8,
+    ) -> tuple[list[dict], float]:
+        np = self._np
+        arrs = [np.asarray(st, dtype=np.float32) for st in strokes if len(st) >= 1]
+        if not arrs:
+            return [], 0.0
+        times = None
+        if stroke_times_ms and len(stroke_times_ms) == len(arrs):
+            times = [(float(t[0]), float(t[1])) for t in stroke_times_ms]
+        t0 = time.perf_counter()
+        cands = self.engine.recognize(arrs, stroke_times_ms=times, top_k=top_k, enable_unstack=True)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        out = [{"text": c.text, "score": round(float(c.score), 3)} for c in cands]
+        return out, round(elapsed_ms, 2)
+
+    def close(self) -> None:
+        pass
+
+
 def _count_eval_samples(eval_path: Path) -> int:
     if not eval_path.is_file():
         return 0
@@ -145,11 +180,15 @@ def serve(
     shw_path: Path | None = None,
     shlm_path: Path | None = None,
     v3_ckpt: Path | None = None,
+    v4_ckpt: Path | None = None,
     eval_path: Path = Path("data/real_eval/samples.jsonl"),
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> None:
-    if v3_ckpt is not None:
+    if v4_ckpt is not None:
+        bridge = PyTorchV4Bridge(v4_ckpt, shlm_path=shlm_path)
+        model_desc = str(v4_ckpt)
+    elif v3_ckpt is not None:
         bridge = PyTorchV3Bridge(v3_ckpt)
         model_desc = str(v3_ckpt)
     else:
@@ -251,6 +290,7 @@ if __name__ == "__main__":
     p.add_argument("--shw", type=Path, default=Path("outputs/colab_v2_mhsa_h192.shw"))
     p.add_argument("--shlm", type=Path, default=None)
     p.add_argument("--v3-ckpt", type=Path, default=None)
+    p.add_argument("--v4-ckpt", type=Path, default=None)
     p.add_argument("--eval-path", type=Path, default=Path("data/real_eval/samples.jsonl"))
     p.add_argument("--host", type=str, default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
@@ -259,6 +299,7 @@ if __name__ == "__main__":
         shw_path=args.shw,
         shlm_path=args.shlm,
         v3_ckpt=args.v3_ckpt,
+        v4_ckpt=args.v4_ckpt,
         eval_path=args.eval_path,
         host=args.host,
         port=args.port,
